@@ -150,4 +150,38 @@ export const DEMO_INSTITUTE_DATA: InstituteBundle = {
       created_at: '2026-12-09T14:20:00Z',
     },
   ],
+  announcements: [
+    {
+      id: 'ann-1',
+      title: 'Winter Break Schedule 2026',
+      content:
+        'The institute will remain closed from Dec 24 to Jan 2 for winter vacations.',
+      audience: 'all',
+      created_at: '2026-12-15T09:00:00Z',
+      created_by: 'Admin Office',
+    },
+    {
+      id: 'ann-2',
+      title: 'Faculty Meeting: Spring Planning',
+      content:
+        'All department heads meeting on Friday at 3:00 PM in the Conference Hall.',
+      audience: 'teachers',
+      created_at: '2026-12-16T14:00:00Z',
+      created_by: 'Academic Dean',
+    },
+  ],
+  attendance: [
+    {
+      date: '2026-12-17',
+      total_present: 310,
+      total_absent: 12,
+      total_leave: 8,
+    },
+    {
+      date: '2026-12-16',
+      total_present: 305,
+      total_absent: 15,
+      total_leave: 10,
+    },
+  ],
 }

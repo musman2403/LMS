@@ -1,29 +1,65 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CoursesPanel } from '../components/dashboard/CoursesPanel.tsx'
-import { OverviewPanel } from '../components/dashboard/OverviewPanel.tsx'
-import { QueriesPanel } from '../components/dashboard/QueriesPanel.tsx'
 import { SettingsPanel } from '../components/dashboard/SettingsPanel.tsx'
-import { StudentsPanel } from '../components/dashboard/StudentsPanel.tsx'
-import { TeachersPanel } from '../components/dashboard/TeachersPanel.tsx'
+import { SimpleAnnouncements } from '../components/dashboard/SimpleAnnouncements.tsx'
+import { SimpleAttendance } from '../components/dashboard/SimpleAttendance.tsx'
+import { SimpleCourses } from '../components/dashboard/SimpleCourses.tsx'
+import { SimpleFees } from '../components/dashboard/SimpleFees.tsx'
+import { SimpleGuardians } from '../components/dashboard/SimpleGuardians.tsx'
+import { SimpleLedger } from '../components/dashboard/SimpleLedger.tsx'
+import { SimpleOverview } from '../components/dashboard/SimpleOverview.tsx'
+import { SimpleQueries } from '../components/dashboard/SimpleQueries.tsx'
+import { SimpleStaff } from '../components/dashboard/SimpleStaff.tsx'
+import { SimpleStudents } from '../components/dashboard/SimpleStudents.tsx'
+import { SimpleTeachers } from '../components/dashboard/SimpleTeachers.tsx'
 import { useAuth } from '../context/authTypes.ts'
 import {
   DEMO_INSTITUTE_DATA,
   DEMO_INSTITUTE_INFO,
 } from '../data/dashboardDemoData.ts'
+import { DEMO_FEE_MODULE } from '../data/feesDemoData.ts'
 import {
-  deleteStudentInDb,
+  DEMO_PERMISSION_MATRIX,
+  DEMO_STUDENT_PROFILES,
+  DEMO_TEACHER_PROFILES,
+  DEMO_USERS,
+} from '../data/usersDemoData.ts'
+import {
   fetchInstituteBundle,
+  insertAnnouncement,
   insertCampusQuery,
   insertCourse,
-  insertStudent,
-  insertTeacher,
   updateCourseStatusInDb,
   updateQueryStatusInDb,
-  updateStudentStatusInDb,
-  updateTeacherStatusInDb,
 } from '../services/instituteApi.ts'
+import {
+  calculatePlanLineSummary,
+  isPeriodLocked,
+  issueInvoicesInBundle,
+  postAdjustmentEntryInBundle,
+  postPaymentInBundle,
+  reversePaymentInBundle,
+} from '../services/ledgerService.ts'
+import {
+  createStudentWithProfileInDb,
+  createTeacherWithProfileInDb,
+  fetchLivePhase2Data,
+  insertAuditLogInDb,
+  issueFeeInvoiceRpc,
+  postLedgerAdjustmentRpc,
+  recordFeePaymentRpc,
+  reverseFeePaymentRpc,
+  seedLiveWorkspaceSampleInDb,
+  togglePermissionInDb,
+  updateAppUserInDb,
+  updateStudentProfileInDb,
+  updateTeacherProfileInDb,
+  updateTenantCurrencyInDb,
+  upsertStudentFeePlanInDb,
+  type LivePhase2Payload,
+} from '../services/phase2Api.ts'
 import type {
+  AnnouncementRecord,
   CampusQueryRecord,
   CourseRecord,
   CourseStatus,
@@ -32,231 +68,584 @@ import type {
   QueryCategory,
   QueryPriority,
   QueryStatus,
-  StudentRecord,
-  StudentStatus,
-  TeacherRecord,
-  TeacherStatus,
 } from '../types/dashboard.ts'
-
-const SECTION_META: Record<
-  DashboardSection,
-  { label: string; title: string; subtitle: string }
-> = {
-  overview: {
-    label: 'Overview',
-    title: 'Institution Overview',
-    subtitle: 'Daily snapshot of students, faculty, courses, and open queries.',
-  },
-  students: {
-    label: 'Students',
-    title: 'Student Management',
-    subtitle: 'Enroll learners, track attendance, and update academic standing.',
-  },
-  teachers: {
-    label: 'Teachers',
-    title: 'Faculty Directory',
-    subtitle: 'Manage instructors, department assignments, and duty availability.',
-  },
-  courses: {
-    label: 'Courses',
-    title: 'Courses & Sections',
-    subtitle: 'Organize active classes and assign faculty instructors.',
-  },
-  queries: {
-    label: 'Queries & Support',
-    title: 'Campus Query Desk',
-    subtitle:
-      'Resolve student, faculty, and admissions queries or escalate to Super Admin.',
-  },
-  settings: {
-    label: 'Settings',
-    title: 'Workspace Settings',
-    subtitle: 'Institution identity, tenant ID, and Supabase connection details.',
-  },
-}
+import type {
+  FeeModuleBundle,
+  PaymentMethod,
+  StudentFeePlan,
+} from '../types/fees.ts'
+import type {
+  AppUserRecord,
+  RolePermissionEntry,
+  StudentProfileRecord,
+  TeacherProfileRecord,
+  UserAccountStatus,
+} from '../types/users.ts'
+import { TENANT_CURRENCIES, type TenantCurrencyConfig } from '../utils/money.ts'
+import { LANGUAGES, TRANSLATIONS, type AppLanguage } from '../utils/i18n.ts'
 
 export function DashboardPage() {
-  const { user, profile, loading: authLoading, signOut } = useAuth()
+  const {
+    user,
+    profile,
+    isAuthenticated,
+    isTestSession,
+    loading: authLoading,
+    signOut,
+  } = useAuth()
   const [section, setSection] = useState<DashboardSection>('overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    const saved = localStorage.getItem('academe_lang') as AppLanguage
+    return saved && LANGUAGES[saved] ? saved : 'en'
+  })
+
+  const t = TRANSLATIONS[language]
+
+  const SECTION_META: Record<
+    DashboardSection,
+    { label: string; title: string; subtitle: string }
+  > = {
+    overview: {
+      label: t.overview,
+      title: t.overview,
+      subtitle: t.overview_sub,
+    },
+    students: {
+      label: t.students,
+      title: t.students,
+      subtitle: t.students_sub,
+    },
+    teachers: {
+      label: t.teachers,
+      title: t.teachers,
+      subtitle: t.teachers_sub,
+    },
+    guardians: {
+      label: t.guardians,
+      title: t.guardians,
+      subtitle: t.guardians_sub,
+    },
+    courses: {
+      label: t.courses,
+      title: t.courses,
+      subtitle: t.courses_sub,
+    },
+    attendance: {
+      label: t.attendance,
+      title: t.attendance,
+      subtitle: t.attendance_sub,
+    },
+    fees: {
+      label: t.fees,
+      title: t.fees,
+      subtitle: t.fees_sub,
+    },
+    ledger: {
+      label: t.ledger,
+      title: t.ledger,
+      subtitle: t.ledger_sub,
+    },
+    staff: {
+      label: t.staff,
+      title: t.staff,
+      subtitle: t.staff_sub,
+    },
+    announcements: {
+      label: t.announcements,
+      title: t.announcements,
+      subtitle: t.announcements_sub,
+    },
+    queries: {
+      label: t.queries,
+      title: t.queries,
+      subtitle: t.queries_sub,
+    },
+    settings: {
+      label: t.settings,
+      title: t.settings,
+      subtitle: t.settings_sub,
+    },
+  }
+
   const [demoBundle, setDemoBundle] =
     useState<InstituteBundle>(DEMO_INSTITUTE_DATA)
+  const [demoUsers, setDemoUsers] = useState<AppUserRecord[]>(DEMO_USERS)
+  const [demoStudents, setDemoStudents] = useState<StudentProfileRecord[]>(
+    DEMO_STUDENT_PROFILES,
+  )
+  const [demoTeachers, setDemoTeachers] = useState<TeacherProfileRecord[]>(
+    DEMO_TEACHER_PROFILES,
+  )
+  const [demoPermissions, setDemoPermissions] = useState<
+    RolePermissionEntry[]
+  >(DEMO_PERMISSION_MATRIX)
+  const [demoFeeBundle, setDemoFeeBundle] =
+    useState<FeeModuleBundle>(DEMO_FEE_MODULE)
+
   const [liveState, setLiveState] = useState<{
     tenantId: string
-    bundle: InstituteBundle | null
+    academic: InstituteBundle | null
+    phase2: LivePhase2Payload | null
     error: string | null
   } | null>(null)
+
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const liveTenantId = profile?.tenant_id ?? null
+  const liveTenantId =
+    !isTestSession && user ? (profile?.tenant_id ?? null) : null
+  const tenantCurrency =
+    (profile?.tenant?.currency_code as
+      | TenantCurrencyConfig['code']
+      | undefined) ?? 'PKR'
+
   const activeLiveState =
     user && liveTenantId && liveState?.tenantId === liveTenantId
       ? liveState
       : null
-  const dataLoading = Boolean(!authLoading && user && liveTenantId && !activeLiveState)
+  const dataLoading = Boolean(
+    !authLoading && user && liveTenantId && !activeLiveState,
+  )
   const dbFallbackReason = activeLiveState?.error ?? null
   const isLiveMode = Boolean(
-    user && liveTenantId && activeLiveState?.bundle && !dbFallbackReason,
+    user &&
+      liveTenantId &&
+      activeLiveState?.academic &&
+      activeLiveState?.phase2 &&
+      !dbFallbackReason,
   )
+
   const bundle =
-    isLiveMode && activeLiveState?.bundle ? activeLiveState.bundle : demoBundle
+    isLiveMode && activeLiveState?.academic
+      ? activeLiveState.academic
+      : demoBundle
+  const users =
+    isLiveMode && activeLiveState?.phase2 ? activeLiveState.phase2.users : demoUsers
+  const studentProfiles =
+    isLiveMode && activeLiveState?.phase2
+      ? activeLiveState.phase2.studentProfiles
+      : demoStudents
+  const teacherProfiles =
+    isLiveMode && activeLiveState?.phase2
+      ? activeLiveState.phase2.teacherProfiles
+      : demoTeachers
+  const permissions =
+    isLiveMode && activeLiveState?.phase2
+      ? activeLiveState.phase2.permissions
+      : demoPermissions
+  const feeBundle =
+    isLiveMode && activeLiveState?.phase2
+      ? activeLiveState.phase2.feeBundle
+      : demoFeeBundle
+
+  const metadataInstitutionName =
+    typeof user?.user_metadata?.institution_name === 'string' &&
+    user.user_metadata.institution_name.trim()
+      ? user.user_metadata.institution_name.trim()
+      : null
+  const metadataSlug =
+    typeof user?.user_metadata?.workspace_slug === 'string' &&
+    user.user_metadata.workspace_slug.trim()
+      ? user.user_metadata.workspace_slug.trim()
+      : null
 
   const instituteName =
-    profile?.tenant?.name ??
-    (user ? 'Your Education System' : DEMO_INSTITUTE_INFO.name)
-  const instituteSlug = profile?.tenant?.slug ?? DEMO_INSTITUTE_INFO.slug
+    profile?.tenant?.name ?? metadataInstitutionName ?? DEMO_INSTITUTE_INFO.name
+  const instituteSlug =
+    profile?.tenant?.slug ?? metadataSlug ?? DEMO_INSTITUTE_INFO.slug
   const institutePlan =
     profile?.tenant?.plan_tier ?? DEMO_INSTITUTE_INFO.plan_tier
+  const actorName =
+    profile?.full_name ?? user?.email ?? 'Institute Administrator'
+
+  const reloadLiveWorkspace = useCallback(async () => {
+    if (!user || !liveTenantId) return
+    try {
+      const [academic, phase2] = await Promise.all([
+        fetchInstituteBundle(liveTenantId),
+        fetchLivePhase2Data(liveTenantId, tenantCurrency),
+      ])
+      setLiveState({ tenantId: liveTenantId, academic, phase2, error: null })
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to reach Supabase tables.'
+      setLiveState({
+        tenantId: liveTenantId,
+        academic: null,
+        phase2: null,
+        error: message,
+      })
+    }
+  }, [user, liveTenantId, tenantCurrency])
 
   useEffect(() => {
     if (authLoading || !user || !liveTenantId) return
 
     let active = true
-
-    void fetchInstituteBundle(liveTenantId)
-      .then((loaded) => {
+    void Promise.all([
+      fetchInstituteBundle(liveTenantId),
+      fetchLivePhase2Data(liveTenantId, tenantCurrency),
+    ])
+      .then(([academic, phase2]) => {
         if (!active) return
-        setLiveState({ tenantId: liveTenantId, bundle: loaded, error: null })
+        setLiveState({ tenantId: liveTenantId, academic, phase2, error: null })
       })
       .catch((err: unknown) => {
         if (!active) return
         const message =
           err instanceof Error ? err.message : 'Unable to reach Supabase tables.'
-        setLiveState({ tenantId: liveTenantId, bundle: null, error: message })
+        setLiveState({
+          tenantId: liveTenantId,
+          academic: null,
+          phase2: null,
+          error: message,
+        })
       })
 
     return () => {
       active = false
     }
-  }, [authLoading, user, liveTenantId])
+  }, [authLoading, user, liveTenantId, tenantCurrency])
 
-  function updateActiveBundle(
-    updater: (prev: InstituteBundle) => InstituteBundle,
+  async function handleSeedLiveStarter() {
+    if (!liveTenantId) return
+    setBusy(true)
+    setActionError(null)
+    try {
+      await seedLiveWorkspaceSampleInDb(liveTenantId, actorName)
+      await reloadLiveWorkspace()
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to add sample records.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function handleAddStudent(
+    newUser: AppUserRecord,
+    newProfile: StudentProfileRecord,
   ) {
     if (isLiveMode && liveTenantId) {
-      setLiveState((prev) =>
-        prev && prev.tenantId === liveTenantId && prev.bundle
-          ? { ...prev, bundle: updater(prev.bundle) }
-          : prev,
+      setBusy(true)
+      void createStudentWithProfileInDb(
+        liveTenantId,
+        newUser,
+        newProfile,
+        actorName,
       )
-    } else {
-      setDemoBundle(updater)
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to add student.',
+          ),
+        )
+        .finally(() => setBusy(false))
+      return
     }
+    setDemoUsers((prev) => [newUser, ...prev])
+    setDemoStudents((prev) => [newProfile, ...prev])
   }
 
-  async function handleAddStudent(payload: Omit<StudentRecord, 'id'>) {
-    setBusy(true)
-    setActionError(null)
-    try {
-      if (isLiveMode && liveTenantId) {
-        const created = await insertStudent(liveTenantId, payload)
-        updateActiveBundle((prev) => ({
-          ...prev,
-          students: [created, ...prev.students],
-        }))
-      } else {
-        const localRow: StudentRecord = {
-          ...payload,
-          id: `stu-${Date.now()}`,
+  function handleUpdateStudentStatus(
+    id: string,
+    statusFlag: StudentProfileRecord['statusFlag'],
+  ) {
+    if (isLiveMode) {
+      void updateStudentProfileInDb(id, { statusFlag })
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to update student.',
+          ),
+        )
+      return
+    }
+    setDemoStudents((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, statusFlag } : s)),
+    )
+  }
+
+  function handleAddTeacher(
+    newUser: AppUserRecord,
+    newProfile: TeacherProfileRecord,
+  ) {
+    if (isLiveMode && liveTenantId) {
+      setBusy(true)
+      void createTeacherWithProfileInDb(
+        liveTenantId,
+        newUser,
+        newProfile,
+        actorName,
+      )
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to add teacher.',
+          ),
+        )
+        .finally(() => setBusy(false))
+      return
+    }
+    setDemoUsers((prev) => [newUser, ...prev])
+    setDemoTeachers((prev) => [newProfile, ...prev])
+  }
+
+  function handleUpdateTeacherStatus(
+    id: string,
+    dutyStatus: TeacherProfileRecord['dutyStatus'],
+  ) {
+    if (isLiveMode) {
+      void updateTeacherProfileInDb(id, { dutyStatus })
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to update teacher.',
+          ),
+        )
+      return
+    }
+    setDemoTeachers((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, dutyStatus } : t)),
+    )
+  }
+
+  function handleUpdateUserStatus(id: string, status: UserAccountStatus) {
+    if (isLiveMode) {
+      void updateAppUserInDb(id, { status })
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to update user.',
+          ),
+        )
+      return
+    }
+    setDemoUsers((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, status } : u)),
+    )
+  }
+
+  function handleTogglePermission(
+    roleKey: string,
+    field: keyof Omit<RolePermissionEntry, 'roleKey' | 'roleLabel'>,
+  ) {
+    const current = permissions.find((r) => r.roleKey === roleKey)
+    if (!current) return
+    const updatedRow = { ...current, [field]: !current[field] }
+
+    if (isLiveMode && liveTenantId) {
+      void togglePermissionInDb(liveTenantId, updatedRow)
+        .then(() =>
+          insertAuditLogInDb(
+            liveTenantId,
+            actorName,
+            'UPDATED_PERMISSION_MATRIX',
+            `${roleKey}: toggled ${field}`,
+          ),
+        )
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to update permission.',
+          ),
+        )
+      return
+    }
+    setDemoPermissions((prev) =>
+      prev.map((row) => (row.roleKey === roleKey ? updatedRow : row)),
+    )
+  }
+
+  async function handleSaveStudentPlan(plan: StudentFeePlan) {
+    if (isLiveMode && liveTenantId) {
+      setBusy(true)
+      try {
+        await upsertStudentFeePlanInDb(liveTenantId, plan)
+        await reloadLiveWorkspace()
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    setDemoFeeBundle((prev) => {
+      const exists = prev.studentPlans.some((p) => p.id === plan.id)
+      return {
+        ...prev,
+        studentPlans: exists
+          ? prev.studentPlans.map((p) => (p.id === plan.id ? plan : p))
+          : [plan, ...prev.studentPlans],
+      }
+    })
+  }
+
+  async function handleIssueInvoices(params: {
+    targets: { studentProfileId: string; plan: StudentFeePlan }[]
+    periodLabel: string
+    dueDate: string
+  }): Promise<string | null> {
+    if (isLiveMode && liveTenantId) {
+      if (isPeriodLocked(feeBundle, params.periodLabel)) {
+        throw new Error(`Billing period "${params.periodLabel}" is locked.`)
+      }
+      setBusy(true)
+      try {
+        let count = 0
+        for (const target of params.targets) {
+          const summary = calculatePlanLineSummary(target.plan)
+          if (summary.totalMinor <= 0) continue
+          await issueFeeInvoiceRpc(
+            liveTenantId,
+            target.studentProfileId,
+            params.periodLabel,
+            summary.lineItems,
+            summary.subtotalMinor,
+            summary.discountMinor,
+            params.dueDate,
+            actorName,
+          )
+          count += 1
         }
-        updateActiveBundle((prev) => ({
-          ...prev,
-          students: [localRow, ...prev.students],
-        }))
+        await reloadLiveWorkspace()
+        return `Issued ${count} invoice(s) for ${params.periodLabel}.`
+      } finally {
+        setBusy(false)
       }
-    } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Failed to add student.')
-    } finally {
-      setBusy(false)
     }
+
+    const result = issueInvoicesInBundle(
+      demoFeeBundle,
+      params.targets,
+      params.periodLabel,
+      params.dueDate,
+      actorName,
+    )
+    if (result.error) throw new Error(result.error)
+    setDemoFeeBundle(result.nextBundle)
+    return `Issued ${result.issuedCount} invoice(s) for ${params.periodLabel}.`
   }
 
-  async function handleUpdateStudentStatus(id: string, status: StudentStatus) {
-    setBusy(true)
-    setActionError(null)
-    try {
-      if (isLiveMode) {
-        await updateStudentStatusInDb(id, status)
-      }
-      updateActiveBundle((prev) => ({
-        ...prev,
-        students: prev.students.map((s) => (s.id === id ? { ...s, status } : s)),
-      }))
-    } catch (err: unknown) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to update student.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleDeleteStudent(id: string) {
-    setBusy(true)
-    setActionError(null)
-    try {
-      if (isLiveMode) {
-        await deleteStudentInDb(id)
-      }
-      updateActiveBundle((prev) => ({
-        ...prev,
-        students: prev.students.filter((s) => s.id !== id),
-      }))
-    } catch (err: unknown) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to remove student.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleAddTeacher(payload: Omit<TeacherRecord, 'id'>) {
-    setBusy(true)
-    setActionError(null)
-    try {
-      if (isLiveMode && liveTenantId) {
-        const created = await insertTeacher(liveTenantId, payload)
-        updateActiveBundle((prev) => ({
-          ...prev,
-          teachers: [created, ...prev.teachers],
-        }))
-      } else {
-        const localRow: TeacherRecord = {
-          ...payload,
-          id: `fac-${Date.now()}`,
+  async function handlePostPayment(params: {
+    studentProfileId: string
+    amountMinor: number
+    method: PaymentMethod
+    referenceNo: string
+    idempotencyKey: string
+    selectedInvoiceIds: string[]
+  }): Promise<string | null> {
+    if (isLiveMode && liveTenantId) {
+      setBusy(true)
+      try {
+        let remaining = params.amountMinor
+        const allocations: { invoice_id: string; amount_minor: number }[] = []
+        for (const inv of feeBundle.invoices) {
+          if (
+            inv.studentProfileId !== params.studentProfileId ||
+            inv.status === 'paid' ||
+            inv.status === 'cancelled' ||
+            remaining <= 0
+          ) {
+            continue
+          }
+          if (
+            params.selectedInvoiceIds.length > 0 &&
+            !params.selectedInvoiceIds.includes(inv.id)
+          ) {
+            continue
+          }
+          const due = Math.max(0, inv.totalMinor - inv.paidMinor)
+          if (due <= 0) continue
+          const applied = Math.min(due, remaining)
+          remaining -= applied
+          allocations.push({ invoice_id: inv.id, amount_minor: applied })
         }
-        updateActiveBundle((prev) => ({
-          ...prev,
-          teachers: [localRow, ...prev.teachers],
-        }))
+
+        await recordFeePaymentRpc(
+          liveTenantId,
+          params.studentProfileId,
+          params.idempotencyKey,
+          params.amountMinor,
+          params.method,
+          params.referenceNo,
+          actorName,
+          allocations,
+        )
+        await reloadLiveWorkspace()
+        return 'Payment recorded and receipt issued.'
+      } finally {
+        setBusy(false)
       }
-    } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Failed to add teacher.')
-    } finally {
-      setBusy(false)
     }
+
+    const result = postPaymentInBundle(demoFeeBundle, {
+      ...params,
+      receivedBy: actorName,
+    })
+    if (result.error) throw new Error(result.error)
+    setDemoFeeBundle(result.nextBundle)
+    return `Payment recorded (${result.payment?.receiptNumber}).`
   }
 
-  async function handleUpdateTeacherStatus(id: string, status: TeacherStatus) {
-    setBusy(true)
-    setActionError(null)
-    try {
-      if (isLiveMode) {
-        await updateTeacherStatusInDb(id, status)
+  async function handleReversePayment(paymentId: string): Promise<string | null> {
+    if (isLiveMode && liveTenantId) {
+      setBusy(true)
+      try {
+        await reverseFeePaymentRpc(
+          liveTenantId,
+          paymentId,
+          actorName,
+          'Reversed by administrator',
+        )
+        await reloadLiveWorkspace()
+        return 'Payment reversed in ledger.'
+      } finally {
+        setBusy(false)
       }
-      updateActiveBundle((prev) => ({
-        ...prev,
-        teachers: prev.teachers.map((t) => (t.id === id ? { ...t, status } : t)),
-      }))
-    } catch (err: unknown) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to update teacher.',
-      )
-    } finally {
-      setBusy(false)
     }
+
+    const result = reversePaymentInBundle(
+      demoFeeBundle,
+      paymentId,
+      actorName,
+      'Reversed by administrator',
+    )
+    if (result.error) throw new Error(result.error)
+    setDemoFeeBundle(result.nextBundle)
+    return 'Payment reversed in ledger.'
+  }
+
+  async function handlePostAdjustment(params: {
+    studentProfileId: string
+    referenceType: 'discount' | 'late_fine' | 'refund' | 'adjustment'
+    amountMinor: number
+    description: string
+  }) {
+    if (isLiveMode && liveTenantId) {
+      setBusy(true)
+      try {
+        await postLedgerAdjustmentRpc(
+          liveTenantId,
+          params.studentProfileId,
+          params.referenceType,
+          params.amountMinor,
+          params.description,
+          actorName,
+          feeBundle.secondApprovalThresholdMinor,
+        )
+        await reloadLiveWorkspace()
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    setDemoFeeBundle((prev) =>
+      postAdjustmentEntryInBundle(prev, {
+        ...params,
+        createdBy: actorName,
+      }),
+    )
   }
 
   async function handleAddCourse(payload: Omit<CourseRecord, 'id'>) {
@@ -265,22 +654,25 @@ export function DashboardPage() {
     try {
       if (isLiveMode && liveTenantId) {
         const created = await insertCourse(liveTenantId, payload)
-        updateActiveBundle((prev) => ({
-          ...prev,
-          courses: [created, ...prev.courses],
-        }))
+        setLiveState((prev) =>
+          prev && prev.academic
+            ? {
+                ...prev,
+                academic: {
+                  ...prev.academic,
+                  courses: [created, ...prev.academic.courses],
+                },
+              }
+            : prev,
+        )
       } else {
-        const localRow: CourseRecord = {
-          ...payload,
-          id: `crs-${Date.now()}`,
-        }
-        updateActiveBundle((prev) => ({
+        setDemoBundle((prev) => ({
           ...prev,
-          courses: [localRow, ...prev.courses],
+          courses: [{ ...payload, id: `crs-${Date.now()}` }, ...prev.courses],
         }))
       }
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Failed to add course.')
+      setActionError(err instanceof Error ? err.message : 'Failed to add class.')
     } finally {
       setBusy(false)
     }
@@ -292,14 +684,57 @@ export function DashboardPage() {
     try {
       if (isLiveMode) {
         await updateCourseStatusInDb(id, status)
+        await reloadLiveWorkspace()
+      } else {
+        setDemoBundle((prev) => ({
+          ...prev,
+          courses: prev.courses.map((c) => (c.id === id ? { ...c, status } : c)),
+        }))
       }
-      updateActiveBundle((prev) => ({
-        ...prev,
-        courses: prev.courses.map((c) => (c.id === id ? { ...c, status } : c)),
-      }))
     } catch (err: unknown) {
       setActionError(
-        err instanceof Error ? err.message : 'Failed to update course.',
+        err instanceof Error ? err.message : 'Failed to update class.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleAddAnnouncement(
+    payload: Omit<AnnouncementRecord, 'id' | 'created_at'>,
+  ) {
+    setBusy(true)
+    setActionError(null)
+    try {
+      if (isLiveMode && liveTenantId) {
+        const created = await insertAnnouncement(liveTenantId, payload)
+        setLiveState((prev) =>
+          prev && prev.academic
+            ? {
+                ...prev,
+                academic: {
+                  ...prev.academic,
+                  announcements: [created, ...prev.academic.announcements],
+                },
+              }
+            : prev,
+        )
+      } else {
+        setDemoBundle((prev) => ({
+          ...prev,
+          announcements: [
+            {
+              ...payload,
+              id: `ann-${Date.now()}`,
+              created_at: new Date().toISOString(),
+            },
+            ...prev.announcements,
+          ],
+        }))
+      }
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to post announcement.',
       )
     } finally {
       setBusy(false)
@@ -320,23 +755,30 @@ export function DashboardPage() {
     try {
       if (isLiveMode && liveTenantId) {
         const created = await insertCampusQuery(liveTenantId, payload)
-        updateActiveBundle((prev) => ({
-          ...prev,
-          queries: [created, ...prev.queries],
-        }))
+        setLiveState((prev) =>
+          prev && prev.academic
+            ? {
+                ...prev,
+                academic: {
+                  ...prev.academic,
+                  queries: [created, ...prev.academic.queries],
+                },
+              }
+            : prev,
+        )
       } else {
         const localRow: CampusQueryRecord = {
           ...payload,
           id: `qry-${Date.now()}`,
           created_at: new Date().toISOString(),
         }
-        updateActiveBundle((prev) => ({
+        setDemoBundle((prev) => ({
           ...prev,
           queries: [localRow, ...prev.queries],
         }))
       }
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : 'Failed to log query.')
+      setActionError(err instanceof Error ? err.message : 'Failed to save query.')
     } finally {
       setBusy(false)
     }
@@ -348,32 +790,52 @@ export function DashboardPage() {
     try {
       if (isLiveMode) {
         await updateQueryStatusInDb(id, status)
+        await reloadLiveWorkspace()
+      } else {
+        setDemoBundle((prev) => ({
+          ...prev,
+          queries: prev.queries.map((q) => (q.id === id ? { ...q, status } : q)),
+        }))
       }
-      updateActiveBundle((prev) => ({
-        ...prev,
-        queries: prev.queries.map((q) => (q.id === id ? { ...q, status } : q)),
-      }))
     } catch (err: unknown) {
       setActionError(
-        err instanceof Error ? err.message : 'Failed to update query status.',
+        err instanceof Error ? err.message : 'Failed to update query.',
       )
     } finally {
       setBusy(false)
     }
   }
 
+  function handleChangeCurrency(currencyCode: TenantCurrencyConfig['code']) {
+    if (isLiveMode && liveTenantId) {
+      const cfg = TENANT_CURRENCIES[currencyCode]
+      void updateTenantCurrencyInDb(liveTenantId, currencyCode, cfg.minorUnitName)
+        .then(() => reloadLiveWorkspace())
+        .catch((err: unknown) =>
+          setActionError(
+            err instanceof Error ? err.message : 'Failed to update currency.',
+          ),
+        )
+      return
+    }
+    setDemoFeeBundle((prev) => ({ ...prev, currencyCode }))
+  }
+
+  function handleLanguageChange(newLang: AppLanguage) {
+    setLanguage(newLang)
+    localStorage.setItem('academe_lang', newLang)
+  }
+
   const activeMeta = SECTION_META[section]
-  const openQueryCount = bundle.queries.filter(
-    (q) => q.status !== 'resolved',
-  ).length
+  const openQueryCount = bundle.queries.filter((q) => q.status !== 'resolved').length
 
   return (
-    <div className="dash-shell">
+    <div className="dash-shell" dir={LANGUAGES[language].dir}>
       <aside className={`dash-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="dash-brand-block">
           <Link to="/" className="dash-brand-link">
-            <strong>Academe</strong>
-            <span>Institute Workspace</span>
+            <strong>{instituteName}</strong>
+            <span>{t.workspace}</span>
           </Link>
           <button
             type="button"
@@ -383,13 +845,6 @@ export function DashboardPage() {
           >
             ✕
           </button>
-        </div>
-
-        <div className="dash-tenant-card">
-          <span className="mono-tag">ACTIVE EDUCATION SYSTEM</span>
-          <strong>{instituteName}</strong>
-          <code>{instituteSlug}.academe.edu</code>
-          <span className="dash-plan-chip">{institutePlan}</span>
         </div>
 
         <nav className="dash-nav" aria-label="Institute navigation">
@@ -412,9 +867,19 @@ export function DashboardPage() {
         </nav>
 
         <div className="dash-sidebar-footer">
-          <Link to="/" className="dash-back-link">
-            ← Back to public site
-          </Link>
+          {isAuthenticated ? (
+            <button
+              type="button"
+              className="dash-signout-btn"
+              onClick={() => void signOut()}
+            >
+              {t.sign_out}
+            </button>
+          ) : (
+            <Link to="/login" className="dash-signout-btn">
+              {t.log_in}
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -427,68 +892,22 @@ export function DashboardPage() {
               aria-label="Open workspace menu"
               onClick={() => setSidebarOpen(true)}
             >
-              Menu
+              {t.menu}
             </button>
             <div>
               <h1>{activeMeta.title}</h1>
               <p>{activeMeta.subtitle}</p>
             </div>
           </div>
-
-          <div className="dash-topbar-right">
-            <span
-              className={`status-pill ${
-                isLiveMode ? 'status-pill-green' : 'status-pill-amber'
-              }`}
-            >
-              {isLiveMode ? 'Live Supabase' : 'Demo Preview Mode'}
-            </span>
-            {user ? (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => void signOut()}
-              >
-                Sign out
-              </button>
-            ) : (
-              <Link to="/login" className="btn btn-primary btn-sm">
-                Log in for live data
-              </Link>
-            )}
-          </div>
         </header>
 
         <div className="dash-content">
-          {!user && (
-            <div className="dash-banner" role="status">
-              <p>
-                <strong>Interactive Preview Mode:</strong> You are exploring{' '}
-                {DEMO_INSTITUTE_INFO.name} with local sample data.{' '}
-                <Link to="/signup">Create a workspace</Link> or{' '}
-                <Link to="/login">log in</Link> with your institute account to
-                save changes to Supabase.
-              </p>
-            </div>
-          )}
-
-          {user && !liveTenantId && (
-            <div className="dash-banner" role="status">
-              <p>
-                Signed in as <strong>{user.email}</strong>, but no tenant
-                workspace is linked to your profile yet. Run{' '}
-                <code>supabase/schema.sql</code> in Supabase SQL Editor and sign
-                up an institution account to activate live persistence.
-              </p>
-            </div>
-          )}
-
           {dbFallbackReason && (
             <div className="dash-banner dash-banner-warn" role="alert">
               <p>
-                Supabase query returned: <strong>{dbFallbackReason}</strong>.
-                Showing interactive preview records until{' '}
-                <code>supabase/schema.sql</code> is applied.
+                Database notice: <strong>{dbFallbackReason}</strong>. Showing
+                sample workspace data until <code>supabase/schema.sql</code> is
+                applied.
               </p>
             </div>
           )}
@@ -501,56 +920,119 @@ export function DashboardPage() {
 
           {dataLoading ? (
             <div className="dash-panel">
-              <p className="dash-empty">Loading institute workspace...</p>
+              <p className="dash-empty">{t.loading}</p>
             </div>
           ) : section === 'overview' ? (
-            <OverviewPanel
-              instituteName={instituteName}
-              students={bundle.students}
-              teachers={bundle.teachers}
+            <SimpleOverview
+              users={users}
+              students={studentProfiles}
+              teachers={teacherProfiles}
               courses={bundle.courses}
               queries={bundle.queries}
+              feeBundle={feeBundle}
               onNavigate={setSection}
+              language={language}
             />
           ) : section === 'students' ? (
-            <StudentsPanel
-              students={bundle.students}
+            <SimpleStudents
+              users={users}
+              students={studentProfiles}
+              feeBundle={feeBundle}
               busy={busy}
               onAddStudent={handleAddStudent}
               onUpdateStatus={handleUpdateStudentStatus}
-              onDeleteStudent={handleDeleteStudent}
+              language={language}
             />
           ) : section === 'teachers' ? (
-            <TeachersPanel
-              teachers={bundle.teachers}
+            <SimpleTeachers
+              users={users}
+              teachers={teacherProfiles}
               busy={busy}
               onAddTeacher={handleAddTeacher}
               onUpdateStatus={handleUpdateTeacherStatus}
+              language={language}
+            />
+          ) : section === 'guardians' ? (
+            <SimpleGuardians
+              users={users}
+              students={studentProfiles}
+              feeBundle={feeBundle}
+              language={language}
             />
           ) : section === 'courses' ? (
-            <CoursesPanel
+            <SimpleCourses
               courses={bundle.courses}
-              teachers={bundle.teachers}
+              teachers={teacherProfiles}
+              users={users}
               busy={busy}
               onAddCourse={handleAddCourse}
               onUpdateStatus={handleUpdateCourseStatus}
+              language={language}
+            />
+          ) : section === 'attendance' ? (
+            <SimpleAttendance
+              attendance={bundle.attendance}
+              busy={busy}
+              language={language}
+            />
+          ) : section === 'fees' ? (
+            <SimpleFees
+              bundle={feeBundle}
+              students={studentProfiles}
+              users={users}
+              actorName={actorName}
+              busy={busy}
+              onSaveStudentPlan={handleSaveStudentPlan}
+              onIssueInvoices={handleIssueInvoices}
+              onPostPayment={handlePostPayment}
+              onReversePayment={handleReversePayment}
+              language={language}
+            />
+          ) : section === 'ledger' ? (
+            <SimpleLedger
+              bundle={feeBundle}
+              students={studentProfiles}
+              users={users}
+              busy={busy}
+              onPostAdjustment={handlePostAdjustment}
+              language={language}
+            />
+          ) : section === 'staff' ? (
+            <SimpleStaff
+              users={users}
+              permissions={permissions}
+              onUpdateUserStatus={handleUpdateUserStatus}
+              onTogglePermission={handleTogglePermission}
+              language={language}
+            />
+          ) : section === 'announcements' ? (
+            <SimpleAnnouncements
+              announcements={bundle.announcements}
+              busy={busy}
+              onAddAnnouncement={handleAddAnnouncement}
+              language={language}
             />
           ) : section === 'queries' ? (
-            <QueriesPanel
+            <SimpleQueries
               queries={bundle.queries}
               busy={busy}
               onAddQuery={handleAddQuery}
               onUpdateStatus={handleUpdateQueryStatus}
+              language={language}
             />
           ) : (
             <SettingsPanel
               instituteName={instituteName}
               slug={instituteSlug}
               planTier={institutePlan}
-              tenantId={liveTenantId ?? DEMO_INSTITUTE_INFO.id}
-              isDemoMode={!isLiveMode}
-              userEmail={user?.email ?? null}
-              userRole={profile?.role ?? null}
+              userEmail={profile?.email ?? user?.email ?? null}
+              currencyCode={feeBundle.currencyCode}
+              onChangeCurrency={handleChangeCurrency}
+              canSeedLive={isLiveMode && studentProfiles.length === 0}
+              busy={busy}
+              onSeedLiveStarter={handleSeedLiveStarter}
+              language={language}
+              onLanguageChange={handleLanguageChange}
             />
           )}
         </div>

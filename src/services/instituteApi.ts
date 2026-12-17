@@ -11,6 +11,8 @@ import type {
   StudentStatus,
   TeacherRecord,
   TeacherStatus,
+  AnnouncementRecord,
+  AttendanceSummary,
 } from '../types/dashboard.ts'
 
 function requireClient() {
@@ -25,7 +27,14 @@ export async function fetchInstituteBundle(
 ): Promise<InstituteBundle> {
   const client = requireClient()
 
-  const [studentsRes, teachersRes, coursesRes, queriesRes] = await Promise.all([
+  const [
+    studentsRes,
+    teachersRes,
+    coursesRes,
+    queriesRes,
+    announcementsRes,
+    attendanceRes,
+  ] = await Promise.all([
     client
       .from('students')
       .select(
@@ -54,13 +63,25 @@ export async function fetchInstituteBundle(
       )
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false }),
+    client
+      .from('announcements')
+      .select('id, title, content, audience, created_at, created_by')
+      .eq('tenant_id', tenantId)
+      .order('created_at', { ascending: false }),
+    client
+      .from('attendance_daily')
+      .select('date, total_present, total_absent, total_leave')
+      .eq('tenant_id', tenantId)
+      .order('date', { ascending: false }),
   ])
 
   const firstError =
     studentsRes.error ??
     teachersRes.error ??
     coursesRes.error ??
-    queriesRes.error
+    queriesRes.error ??
+    announcementsRes.error ??
+    attendanceRes.error
 
   if (firstError) {
     throw new Error(firstError.message)
@@ -71,7 +92,24 @@ export async function fetchInstituteBundle(
     teachers: (teachersRes.data ?? []) as TeacherRecord[],
     courses: (coursesRes.data ?? []) as CourseRecord[],
     queries: (queriesRes.data ?? []) as CampusQueryRecord[],
+    announcements: (announcementsRes.data ?? []) as AnnouncementRecord[],
+    attendance: (attendanceRes.data ?? []) as AttendanceSummary[],
   }
+}
+
+export async function insertAnnouncement(
+  tenantId: string,
+  payload: Omit<AnnouncementRecord, 'id' | 'created_at'>,
+): Promise<AnnouncementRecord> {
+  const client = requireClient()
+  const { data, error } = await client
+    .from('announcements')
+    .insert({ tenant_id: tenantId, ...payload })
+    .select('id, title, content, audience, created_at, created_by')
+    .single()
+
+  if (error) throw new Error(error.message)
+  return data as AnnouncementRecord
 }
 
 export async function insertStudent(

@@ -13,6 +13,7 @@ export interface TenantInfo {
   slug: string
   plan_tier: string
   status: string
+  currency_code?: string
 }
 
 export interface UserProfile {
@@ -28,8 +29,11 @@ export interface AuthContextValue {
   session: Session | null
   user: User | null
   profile: UserProfile | null
+  isTestSession: boolean
+  isAuthenticated: boolean
   loading: boolean
   refreshProfile: () => Promise<void>
+  signInAsTestUser: () => void
   signOut: () => Promise<void>
 }
 

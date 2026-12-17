@@ -2,7 +2,13 @@ export type DashboardSection =
   | 'overview'
   | 'students'
   | 'teachers'
+  | 'guardians'
   | 'courses'
+  | 'attendance'
+  | 'fees'
+  | 'ledger'
+  | 'staff'
+  | 'announcements'
   | 'queries'
   | 'settings'
 
@@ -62,9 +68,27 @@ export interface CampusQueryRecord {
   created_at: string
 }
 
+export interface AnnouncementRecord {
+  id: string
+  title: string
+  content: string
+  audience: 'all' | 'students' | 'teachers' | 'staff'
+  created_at: string
+  created_by: string
+}
+
+export interface AttendanceSummary {
+  date: string
+  total_present: number
+  total_absent: number
+  total_leave: number
+}
+
 export interface InstituteBundle {
   students: StudentRecord[]
   teachers: TeacherRecord[]
   courses: CourseRecord[]
   queries: CampusQueryRecord[]
+  announcements: AnnouncementRecord[]
+  attendance: AttendanceSummary[]
 }

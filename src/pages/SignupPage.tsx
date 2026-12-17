@@ -4,55 +4,44 @@ import { useAuth } from '../context/authTypes.ts'
 import { isSupabaseConfigured, supabase } from '../lib/supabase.ts'
 
 interface SignupFormState {
-  institutionName: string
-  workspaceSlug: string
-  institutionType: string
-  planTier: string
   fullName: string
   email: string
+  institutionName: string
   password: string
   confirmPassword: string
-  acceptedTerms: boolean
 }
 
-function toSlug(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+interface CaptchaQuestion {
+  a: number
+  b: number
+  answer: number
+}
+
+function randomCaptcha(): CaptchaQuestion {
+  const a = Math.floor(Math.random() * 9) + 1
+  const b = Math.floor(Math.random() * 9) + 1
+  return { a, b, answer: a + b }
 }
 
 export function SignupPage() {
   const { refreshProfile } = useAuth()
-  const [slugEdited, setSlugEdited] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [captcha, setCaptcha] = useState<CaptchaQuestion>(randomCaptcha())
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
   const [signupResult, setSignupResult] = useState<{
     userId: string
     needsConfirmation: boolean
   } | null>(null)
 
   const [form, setForm] = useState<SignupFormState>({
-    institutionName: '',
-    workspaceSlug: '',
-    institutionType: 'School / K-12',
-    planTier: 'Single Campus',
     fullName: '',
     email: '',
+    institutionName: '',
     password: '',
     confirmPassword: '',
-    acceptedTerms: false,
   })
-
-  function handleInstitutionChange(name: string) {
-    setForm((prev) => ({
-      ...prev,
-      institutionName: name,
-      workspaceSlug: slugEdited ? prev.workspaceSlug : toSlug(name),
-    }))
-  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -63,12 +52,16 @@ export function SignupPage() {
       )
       return
     }
-    if (!form.institutionName.trim() || !form.workspaceSlug.trim()) {
-      setErrorMsg('Enter your education system name and workspace subdomain.')
+    if (!form.fullName.trim()) {
+      setErrorMsg('Enter the administrator full name.')
       return
     }
-    if (!form.fullName.trim() || !form.email.trim() || !form.email.includes('@')) {
-      setErrorMsg('Enter the primary administrator name and valid work email.')
+    if (!form.email.trim() || !form.email.includes('@')) {
+      setErrorMsg('Enter a valid email address.')
+      return
+    }
+    if (!form.institutionName.trim()) {
+      setErrorMsg('Enter your education institution name.')
       return
     }
     if (form.password.length < 8) {
@@ -79,8 +72,10 @@ export function SignupPage() {
       setErrorMsg('Passwords do not match.')
       return
     }
-    if (!form.acceptedTerms) {
-      setErrorMsg('Please confirm the tenant workspace terms to continue.')
+    if (Number(captchaAnswer) !== captcha.answer) {
+      setErrorMsg('Captcha answer is incorrect. Please try again.')
+      setCaptcha(randomCaptcha())
+      setCaptchaAnswer('')
       return
     }
 
@@ -94,9 +89,6 @@ export function SignupPage() {
         data: {
           full_name: form.fullName.trim(),
           institution_name: form.institutionName.trim(),
-          workspace_slug: form.workspaceSlug.trim(),
-          institution_type: form.institutionType,
-          plan_tier: form.planTier,
           role: 'institution_admin',
         },
       },
@@ -105,6 +97,8 @@ export function SignupPage() {
     if (error) {
       setSubmitting(false)
       setErrorMsg(error.message)
+      setCaptcha(randomCaptcha())
+      setCaptchaAnswer('')
       return
     }
 
@@ -130,27 +124,9 @@ export function SignupPage() {
             provisions your dedicated workspace and primary administrator
             profile.
           </p>
-
-          <div className="auth-summary-box">
-            <span className="console-kicker">PROVISIONING PREVIEW</span>
-            <dl className="auth-meta-list">
-              <div>
-                <dt>Supabase Connection</dt>
-                <dd>{isSupabaseConfigured ? 'Connected' : 'Missing env keys'}</dd>
-              </div>
-              <div>
-                <dt>Workspace URL</dt>
-                <dd>{form.workspaceSlug || 'your-school'}.academe.edu</dd>
-              </div>
-              <div>
-                <dt>Selected Plan</dt>
-                <dd>{form.planTier}</dd>
-              </div>
-            </dl>
-          </div>
-
           <p className="auth-aside-note">
-            Already registered? <Link to="/login">Log in to your workspace</Link>.
+            Already registered?{' '}
+            <Link to="/login">Log in to your workspace</Link>.
           </p>
         </aside>
 
@@ -169,10 +145,7 @@ export function SignupPage() {
               </span>
               <h3>{form.institutionName} is registered in Supabase Auth.</h3>
               <p>
-                Workspace URL:{' '}
-                <strong>{form.workspaceSlug}.academe.edu</strong> · Admin:{' '}
-                <strong>{form.email}</strong> · Plan:{' '}
-                <strong>{form.planTier}</strong>.{' '}
+                Admin email: <strong>{form.email}</strong> ·{' '}
                 {signupResult.needsConfirmation
                   ? 'Check your inbox for the Supabase confirmation link before logging in.'
                   : 'Your session is active and ready.'}
@@ -186,21 +159,18 @@ export function SignupPage() {
                   className="btn btn-secondary"
                   onClick={() => {
                     setSignupResult(null)
-                    setSlugEdited(false)
+                    setCaptcha(randomCaptcha())
+                    setCaptchaAnswer('')
                     setForm({
-                      institutionName: '',
-                      workspaceSlug: '',
-                      institutionType: 'School / K-12',
-                      planTier: 'Single Campus',
                       fullName: '',
                       email: '',
+                      institutionName: '',
                       password: '',
                       confirmPassword: '',
-                      acceptedTerms: false,
                     })
                   }}
                 >
-                  Register another school
+                  Register another institution
                 </button>
               </div>
             </div>
@@ -213,142 +183,85 @@ export function SignupPage() {
               )}
 
               <label>
-                <span>Education system / institution name</span>
+                <span>Full name</span>
+                <input
+                  type="text"
+                  value={form.fullName}
+                  onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  placeholder="e.g. Sara Khan"
+                  autoComplete="name"
+                />
+              </label>
+
+              <label>
+                <span>Email</span>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="admin@crescentvalley.edu"
+                  autoComplete="email"
+                />
+              </label>
+
+              <label>
+                <span>Education institution name</span>
                 <input
                   type="text"
                   value={form.institutionName}
-                  onChange={(e) => handleInstitutionChange(e.target.value)}
+                  onChange={(e) =>
+                    setForm({ ...form, institutionName: e.target.value })
+                  }
                   placeholder="e.g. Crescent Valley Academy"
                 />
               </label>
 
               <label>
-                <span>Workspace subdomain</span>
-                <div className="slug-input">
+                <span>Password (min. 8 characters)</span>
+                <div className="password-field">
                   <input
-                    type="text"
-                    value={form.workspaceSlug}
-                    onChange={(e) => {
-                      setSlugEdited(true)
-                      setForm({
-                        ...form,
-                        workspaceSlug: toSlug(e.target.value),
-                      })
-                    }}
-                    placeholder="crescent-valley"
+                    type={showPassword ? 'text' : 'password'}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="Create a password"
+                    autoComplete="new-password"
                   />
-                  <span>.academe.edu</span>
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
                 </div>
               </label>
 
-              <div className="form-row">
-                <label>
-                  <span>Institution type</span>
-                  <select
-                    value={form.institutionType}
-                    onChange={(e) =>
-                      setForm({ ...form, institutionType: e.target.value })
-                    }
-                  >
-                    <option>School / K-12</option>
-                    <option>College / University</option>
-                    <option>Training Academy</option>
-                    <option>Multi-Campus Network</option>
-                  </select>
-                </label>
-
-                <label>
-                  <span>Starting plan</span>
-                  <select
-                    value={form.planTier}
-                    onChange={(e) =>
-                      setForm({ ...form, planTier: e.target.value })
-                    }
-                  >
-                    <option>Single Campus</option>
-                    <option>Multi-Campus Network</option>
-                    <option>Enterprise SaaS</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="form-row">
-                <label>
-                  <span>Administrator full name</span>
-                  <input
-                    type="text"
-                    value={form.fullName}
-                    onChange={(e) =>
-                      setForm({ ...form, fullName: e.target.value })
-                    }
-                    placeholder="e.g. Sara Khan"
-                    autoComplete="name"
-                  />
-                </label>
-
-                <label>
-                  <span>Administrator email</span>
-                  <input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) =>
-                      setForm({ ...form, email: e.target.value })
-                    }
-                    placeholder="admin@crescentvalley.edu"
-                    autoComplete="email"
-                  />
-                </label>
-              </div>
-
-              <div className="form-row">
-                <label>
-                  <span>Password (min. 8 characters)</span>
-                  <div className="password-field">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={form.password}
-                      onChange={(e) =>
-                        setForm({ ...form, password: e.target.value })
-                      }
-                      placeholder="Create a password"
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
-                </label>
-
-                <label>
-                  <span>Confirm password</span>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={form.confirmPassword}
-                    onChange={(e) =>
-                      setForm({ ...form, confirmPassword: e.target.value })
-                    }
-                    placeholder="Re-enter password"
-                    autoComplete="new-password"
-                  />
-                </label>
-              </div>
-
-              <label className="checkbox-label">
+              <label>
+                <span>Confirm password</span>
                 <input
-                  type="checkbox"
-                  checked={form.acceptedTerms}
+                  type={showPassword ? 'text' : 'password'}
+                  value={form.confirmPassword}
                   onChange={(e) =>
-                    setForm({ ...form, acceptedTerms: e.target.checked })
+                    setForm({ ...form, confirmPassword: e.target.value })
                   }
+                  placeholder="Re-enter password"
+                  autoComplete="new-password"
                 />
+              </label>
+
+              <label className="captcha-label">
                 <span>
-                  I confirm this workspace is for an authorized education
-                  organization.
+                  Captcha verification &mdash; what is{' '}
+                  <strong>{captcha.a} + {captcha.b}</strong>?
                 </span>
+                <input
+                  type="number"
+                  value={captchaAnswer}
+                  onChange={(e) => setCaptchaAnswer(e.target.value)}
+                  placeholder="Answer"
+                  autoComplete="off"
+                  min="0"
+                />
               </label>
 
               <button
@@ -356,9 +269,7 @@ export function SignupPage() {
                 className="btn btn-primary auth-submit"
                 disabled={submitting}
               >
-                {submitting
-                  ? 'Provisioning account...'
-                  : 'Create institution workspace'}
+                {submitting ? 'Provisioning account...' : 'Create institution workspace'}
               </button>
             </form>
           )}

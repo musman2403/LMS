@@ -5,12 +5,15 @@ import {
   type ReactNode,
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { TEST_INSTITUTE_PROFILE } from '../data/testCredentials.ts'
 import { supabase } from '../lib/supabase.ts'
 import {
   AuthContext,
   type TenantInfo,
   type UserProfile,
 } from './authTypes.ts'
+
+const TEST_SESSION_STORAGE_KEY = 'academe_test_session'
 
 async function fetchProfileForUser(
   userId: string,
@@ -20,7 +23,7 @@ async function fetchProfileForUser(
   const { data, error } = await supabase
     .from('profiles')
     .select(
-      'id, tenant_id, full_name, email, role, tenant:tenants(id, name, slug, plan_tier, status)',
+      'id, tenant_id, full_name, email, role, tenant:tenants(id, name, slug, plan_tier, status, currency_code)',
     )
     .eq('id', userId)
     .maybeSingle()
@@ -46,6 +49,10 @@ async function fetchProfileForUser(
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [isTestSession, setIsTestSession] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false
+    return window.sessionStorage.getItem(TEST_SESSION_STORAGE_KEY) === '1'
+  })
   const [loading, setLoading] = useState<boolean>(Boolean(supabase))
 
   const loadSessionAndProfile = useCallback(async (nextSession: Session | null) => {
@@ -55,6 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
       return
     }
+    window.sessionStorage.removeItem(TEST_SESSION_STORAGE_KEY)
+    setIsTestSession(false)
     const loadedProfile = await fetchProfileForUser(nextSession.user.id)
     setProfile(loadedProfile)
     setLoading(false)
@@ -66,9 +75,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(loadedProfile)
   }, [session])
 
+  const signInAsTestUser = useCallback(() => {
+    window.sessionStorage.setItem(TEST_SESSION_STORAGE_KEY, '1')
+    setIsTestSession(true)
+  }, [])
+
   const signOut = useCallback(async () => {
-    if (!supabase) return
-    await supabase.auth.signOut()
+    window.sessionStorage.removeItem(TEST_SESSION_STORAGE_KEY)
+    setIsTestSession(false)
+    if (supabase) {
+      await supabase.auth.signOut()
+    }
     setSession(null)
     setProfile(null)
   }, [])
@@ -96,14 +113,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [loadSessionAndProfile])
 
+  const effectiveProfile = session?.user
+    ? profile
+    : isTestSession
+      ? TEST_INSTITUTE_PROFILE
+      : null
+
   return (
     <AuthContext.Provider
       value={{
         session,
         user: session?.user ?? null,
-        profile,
+        profile: effectiveProfile,
+        isTestSession: !session?.user && isTestSession,
+        isAuthenticated: Boolean(session?.user || isTestSession),
         loading,
         refreshProfile,
+        signInAsTestUser,
         signOut,
       }}
     >

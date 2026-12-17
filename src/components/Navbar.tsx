@@ -13,7 +13,7 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, isAuthenticated, signOut } = useAuth()
 
   const userBadgeLabel =
     profile?.tenant?.slug ??
@@ -69,9 +69,13 @@ export function Navbar() {
         </nav>
 
         <div className="nav-actions">
-          {user ? (
+          {isAuthenticated ? (
             <>
-              <Link to="/dashboard" className="nav-user-pill" title={user.email}>
+              <Link
+                to="/dashboard"
+                className="nav-user-pill"
+                title={profile?.email ?? user?.email ?? 'Workspace'}
+              >
                 {userBadgeLabel}
               </Link>
               <button
@@ -126,7 +130,7 @@ export function Navbar() {
               </NavLink>
             ))}
             <div className="mobile-nav-actions">
-              {user ? (
+              {isAuthenticated ? (
                 <>
                   <Link
                     to="/login"

@@ -1806,3 +1806,40 @@
   opacity: 0.65;
   cursor: not-allowed;
 }
+
+/* Login Divider & Gmail Button */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--ink-subtle);
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.btn-gmail {
+  width: 100%;
+  background: var(--bg);
+}
+
+.captcha-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.captcha-label input[type="number"]::-webkit-inner-spin-button,
+.captcha-label input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
