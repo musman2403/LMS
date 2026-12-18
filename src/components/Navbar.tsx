@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/authTypes.ts'
 
 const NAV_LINKS = [
@@ -8,12 +8,17 @@ const NAV_LINKS = [
   { to: '/services', label: 'Services', end: false },
   { to: '/pricing', label: 'Pricing', end: false },
   { to: '/contact', label: 'Contact Us', end: false },
-  { to: '/dashboard', label: 'Dashboard', end: false },
 ]
 
 export function Navbar() {
+  const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, profile, isAuthenticated, signOut } = useAuth()
+
+  const handleSignOut = async () => {
+    await signOut()
+    navigate('/')
+  }
 
   const userBadgeLabel =
     profile?.tenant?.slug ??
@@ -66,6 +71,14 @@ export function Navbar() {
               {link.label}
             </NavLink>
           ))}
+          {isAuthenticated && (
+            <NavLink
+              to="/dashboard"
+              className={({ isActive }) => (isActive ? 'nav-active' : undefined)}
+            >
+              Dashboard
+            </NavLink>
+          )}
         </nav>
 
         <div className="nav-actions">
@@ -81,7 +94,7 @@ export function Navbar() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => void signOut()}
+                onClick={() => void handleSignOut()}
               >
                 Sign out
               </button>
@@ -129,22 +142,31 @@ export function Navbar() {
                 {link.label}
               </NavLink>
             ))}
+            {isAuthenticated && (
+              <NavLink
+                to="/dashboard"
+                className={({ isActive }) => (isActive ? 'nav-active' : undefined)}
+                onClick={() => setMenuOpen(false)}
+              >
+                Dashboard
+              </NavLink>
+            )}
             <div className="mobile-nav-actions">
               {isAuthenticated ? (
                 <>
                   <Link
-                    to="/login"
+                    to="/dashboard"
                     className="btn btn-secondary"
                     onClick={() => setMenuOpen(false)}
                   >
-                    Account
+                    Dashboard
                   </Link>
                   <button
                     type="button"
                     className="btn btn-primary"
                     onClick={() => {
                       setMenuOpen(false)
-                      void signOut()
+                      void handleSignOut()
                     }}
                   >
                     Sign out
