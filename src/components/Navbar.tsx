@@ -16,8 +16,11 @@ export function Navbar() {
   const { user, profile, isAuthenticated, signOut } = useAuth()
 
   const handleSignOut = async () => {
-    await signOut()
-    navigate('/')
+    try {
+      await signOut()
+    } finally {
+      navigate('/')
+    }
   }
 
   const userBadgeLabel =

@@ -1,5 +1,5 @@
 /* Dashboard Shell — Scaled to 75% size */
-.dash-shell {
+.dash-shell { font-family: var(--font-display);
   zoom: 0.75;
   min-height: 133.33svh;
   display: grid;
@@ -11,7 +11,7 @@
 
 /* Increase section name sizes for RTL languages (Urdu, Arabic) */
 .dash-shell [dir="rtl"],
-html[dir="rtl"] .dash-shell {
+html[dir="rtl"] .dash-shell { font-family: var(--font-display);
   font-size: 1rem !important;
   line-height: 1.45 !important;
 }
@@ -694,7 +694,7 @@ html[dir="rtl"] .dash-shell {
 }
 
 @media (max-width: 900px) {
-  .dash-shell {
+  .dash-shell { font-family: var(--font-display);
     grid-template-columns: 1fr;
   }
 
@@ -909,7 +909,7 @@ html[dir="rtl"] .dash-shell {
     display: none !important;
   }
 
-  .dash-shell {
+  .dash-shell { font-family: var(--font-display);
     grid-template-columns: 1fr;
   }
 }

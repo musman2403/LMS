@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { SettingsPanel } from '../components/dashboard/SettingsPanel.tsx'
 import { SimpleAnnouncements } from '../components/dashboard/SimpleAnnouncements.tsx'
 import { SimpleAttendance } from '../components/dashboard/SimpleAttendance.tsx'
@@ -85,6 +85,7 @@ import { TENANT_CURRENCIES, type TenantCurrencyConfig } from '../utils/money.ts'
 import { LANGUAGES, TRANSLATIONS, type AppLanguage } from '../utils/i18n.ts'
 
 export function DashboardPage() {
+  const navigate = useNavigate()
   const {
     user,
     profile,
@@ -93,6 +94,15 @@ export function DashboardPage() {
     loading: authLoading,
     signOut,
   } = useAuth()
+
+  const handleSignOut = async () => {
+    try {
+      await signOut()
+    } finally {
+      navigate('/')
+    }
+  }
+
   const [section, setSection] = useState<DashboardSection>('overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [language, setLanguage] = useState<AppLanguage>(() => {
@@ -871,7 +881,7 @@ export function DashboardPage() {
             <button
               type="button"
               className="dash-signout-btn"
-              onClick={() => void signOut()}
+              onClick={() => void handleSignOut()}
             >
               {t.sign_out}
             </button>

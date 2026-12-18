@@ -5,7 +5,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase.ts'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { refreshProfile } = useAuth()
+  const { refreshProfile, signInAsTestUser } = useAuth()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -69,20 +69,7 @@ export function LoginPage() {
 
   return (
     <section className="auth-section">
-      <div className="container auth-grid">
-        <aside className="auth-aside">
-          <span className="mono-tag">PORTAL AUTHENTICATION</span>
-          <h1>Welcome back to Academe.</h1>
-          <p>
-            Sign in with your email and password to open your institute
-            workspace.
-          </p>
-          <p className="auth-aside-note">
-            New education system?{' '}
-            <Link to="/signup">Create an institution workspace</Link>.
-          </p>
-        </aside>
-
+      <div className="container" style={{ maxWidth: '460px' }}>
         <div className="auth-card">
           <div className="auth-card-head">
             <span className="eyebrow">Account Access</span>
@@ -175,6 +162,17 @@ export function LoginPage() {
               />
             </svg>
             <span>Continue with Google</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              signInAsTestUser()
+              navigate('/dashboard')
+            }}
+          >
+            Demo Sign In
           </button>
 
           <p className="auth-switch-copy">
