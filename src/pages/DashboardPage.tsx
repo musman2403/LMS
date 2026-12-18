@@ -13,6 +13,7 @@ import { SimpleStaff } from '../components/dashboard/SimpleStaff.tsx'
 import { SimpleStudents } from '../components/dashboard/SimpleStudents.tsx'
 import { SimpleTeachers } from '../components/dashboard/SimpleTeachers.tsx'
 import { useAuth } from '../context/authTypes.ts'
+import type { LmsRole } from '../context/authTypes.ts'
 import {
   DEMO_INSTITUTE_DATA,
   DEMO_INSTITUTE_INFO,
@@ -836,6 +837,22 @@ export function DashboardPage() {
     localStorage.setItem('academe_lang', newLang)
   }
 
+  // Get role-specific dashboard title
+  const getDashboardTitle = (role: LmsRole | undefined) => {
+    switch (role) {
+      case 'super_admin':
+      case 'institution_admin':
+        return t.admin_dashboard_title || 'Admin Dashboard'
+      case 'teacher':
+        return t.teacher_dashboard_title || 'Teacher Dashboard'
+      case 'student':
+        return t.student_dashboard_title || 'Student Dashboard'
+      default:
+        return t.admin_dashboard_title || 'Admin Dashboard'
+    }
+  }
+
+  const dashboardTitle = getDashboardTitle(profile?.role)
   const activeMeta = SECTION_META[section]
   const openQueryCount = bundle.queries.filter((q) => q.status !== 'resolved').length
 
@@ -905,7 +922,7 @@ export function DashboardPage() {
               {t.menu}
             </button>
             <div>
-              <h1>{activeMeta.title}</h1>
+              <h1>{dashboardTitle}</h1>
               <p>{activeMeta.subtitle}</p>
             </div>
           </div>

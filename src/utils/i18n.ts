@@ -75,6 +75,10 @@ export const TRANSLATIONS = {
     add_sample_data: 'Add sample students & fees',
     populating: 'Populating...',
     language: 'Language',
+    // Role-specific dashboard titles
+    admin_dashboard_title: 'Admin Dashboard',
+    teacher_dashboard_title: 'Teacher Dashboard',
+    student_dashboard_title: 'Student Dashboard',
 
     // Overview
     students_count: 'Students',
@@ -370,6 +374,10 @@ export const TRANSLATIONS = {
     add_sample_data: 'نمونہ طلباء اور فیس شامل کریں',
     populating: 'شامل ہو رہا ہے...',
     language: 'زبان',
+    // Role-specific dashboard titles
+    admin_dashboard_title: 'ایڈمن ڈیش بورڈ',
+    teacher_dashboard_title: 'اسٹاف ڈیش بورڈ',
+    student_dashboard_title: 'طالب علم ڈیش بورڈ',
 
     // Overview
     students_count: 'طلباء',
@@ -643,9 +651,13 @@ export const TRANSLATIONS = {
     billing_setup: 'عملة الفواتير والإعداد',
     fee_currency: 'عملة الرسوم',
     starter_data: 'البيانات الأساسية',
-    add_sample_data: 'إضافة عينة من الطلاب والرسوم',
+    add_sample_data: 'إضافة عينة من الطلاب وال الرسوم',
     populating: 'جاري الإضافة...',
     language: 'اللغة',
+    // Role-specific dashboard titles
+    admin_dashboard_title: 'لوحة تحكم المدير',
+    teacher_dashboard_title: 'لوحة تحكم المعلم',
+    student_dashboard_title: 'لوحة تحكم الطالب',
 
     // Overview
     students_count: 'الطلاب',

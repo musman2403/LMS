@@ -5,7 +5,11 @@ import { Navbar } from './components/Navbar.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
 import { AboutPage } from './pages/AboutPage.tsx'
 import { ContactPage } from './pages/ContactPage.tsx'
-import { DashboardPage } from './pages/DashboardPage.tsx'
+import { ProtectedRoute } from './components/ProtectedRoute.tsx'
+import { RoleDashboardRedirect } from './components/RoleDashboardRedirect.tsx'
+import { AdminDashboardPage } from './pages/AdminDashboardPage.tsx'
+import { TeacherDashboardPage } from './pages/TeacherDashboardPage.tsx'
+import { StudentDashboardPage } from './pages/StudentDashboardPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { PricingPage } from './pages/PricingPage.tsx'
@@ -41,7 +45,16 @@ function AppShell() {
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/dashboard" element={<RoleDashboardRedirect />} />
+          <Route element={<ProtectedRoute allowedRoles={['super_admin', 'institution_admin']} />}>
+            <Route path="/dashboard/admin" element={<AdminDashboardPage />} />
+          </Route>
+          <Route element={<ProtectedRoute allowedRoles={['teacher']} />}>
+            <Route path="/dashboard/teacher" element={<TeacherDashboardPage />} />
+          </Route>
+          <Route element={<ProtectedRoute allowedRoles={['student']} />}>
+            <Route path="/dashboard/student" element={<StudentDashboardPage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
