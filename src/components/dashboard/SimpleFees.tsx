@@ -69,7 +69,7 @@ export function SimpleFees({
   const [editPlanStudentId, setEditPlanStudentId] = useState<string | null>(null)
   const [discountType, setDiscountType] = useState<'none' | 'percent' | 'fixed'>('percent')
   const [discountValue, setDiscountValue] = useState('20')
-  const [discountTag, setDiscountTag] = useState<'scholarship' | 'sibling' | 'waiver' | 'none'>('sibling')
+  const [discountTag, setDiscountTag] = useState<'scholarship' | 'sibling' | 'waiver' | 'none'>('none')
   const [overrideReason, setOverrideReason] = useState('')
 
   const userById = new Map(users.map((u) => [u.id, u]))
@@ -336,7 +336,7 @@ export function SimpleFees({
                   <th>{t.invoice_no}</th>
                   <th>{t.student}</th>
                   <th>{t.period_due}</th>
-                  <th>{t.total}</th>
+                  <th>{t.total_billed}</th>
                   <th>{t.paid}</th>
                   <th>{t.balance}</th>
                   <th>{t.status}</th>
