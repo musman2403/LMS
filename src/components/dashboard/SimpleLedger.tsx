@@ -35,7 +35,7 @@ export function SimpleLedger({
   const t = TRANSLATIONS[language]
   const [ledgerStudentId, setLedgerStudentId] = useState(students[0]?.id ?? '')
   const [adjOpen, setAdjOpen] = useState(false)
-  const [adjType, setAdjType] = useState<'discount' | 'late_fine' | 'refund'>('discount')
+  const [adjType, setAdjType] = useState<'discount' | 'late_fine' | 'refund' | 'adjustment'>('discount')
   const [adjAmount, setAdjAmount] = useState('1000')
   const [adjDesc, setAdjDesc] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -234,6 +234,7 @@ export function SimpleLedger({
                 <option value="discount">{t.discount_waiver}</option>
                 <option value="late_fine">{t.ledger_late_fine}</option>
                 <option value="refund">{t.ledger_refund}</option>
+                <option value="adjustment">{t.ledger_adjustment}</option>
               </select>
             </label>
             <label>
